@@ -3,10 +3,18 @@
   "compilerOptions": {
     "baseUrl": "."
   },
-  "include": ["*.js", "*.ts", "*.d.ts"],
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.d.ts",
+    "src/**/*.vue",
+    "src-pwa/**/*.ts",
+    "src-pwa/**/*.d.ts",
+    "tests/**/*.ts"
+  ],
   "exclude": [
     "./dist",
     "./.quasar",
+    "./.test-dist",
     "./node_modules",
     "./src-capacitor",
     "./src-cordova",

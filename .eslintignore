@@ -2,7 +2,7 @@
 /src-capacitor
 /src-cordova
 /.quasar
+/.test-dist
 /node_modules
 .eslintrc.cjs
 /quasar.config.*.temporary.compiled*
-/src-pwa

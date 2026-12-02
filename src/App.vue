@@ -1,142 +1,129 @@
 <template>
   <div class="container">
     <div class="calendar-wrapper">
-      <div class="calendar-button">
-        <q-btn no-caps class="button" color="red" @click="calendar?.prev()">
-          &lt; Prev
-        </q-btn>
-        <q-btn no-caps class="button" @click="calendar?.moveToToday()">
-          Today
-        </q-btn>
-        <q-btn no-caps class="button" color="primary" @click="calendar?.next()">
-          Next &gt;
-        </q-btn>
+      <div class="calendar-toolbar">
+        <q-btn no-caps color="red" label="< 上月" @click="calendar?.prev()" />
+        <q-btn no-caps label="今天" @click="calendar?.moveToToday()" />
+        <q-btn
+          no-caps
+          color="primary"
+          label="下月 >"
+          @click="calendar?.next()"
+        />
       </div>
+
       <q-calendar-month
         ref="calendar"
         v-model="selectedDate"
-        :now="selectedDate"
-        @click-day="onClickDay"
+        :selected-dates="[selectedDate]"
+        locale="zh-CN"
+        @click-day="onSelectDay"
+        @click-date="onSelectDay"
       >
         <template #day="{ scope: { timestamp } }">
-          <div v-if="getDayOff(timestamp.date) === 1" class="blue-dot"></div>
-          <div
-            v-else-if="getDayOff(timestamp.date) === 0.5"
-            class="red-dot"
-          ></div>
-          <div
-            v-else-if="getDayOff(timestamp.date) === 0"
-            class="grey-dot"
-          ></div>
-          <div class="record-time bg-red">
-            {{ clockinHistory[timestamp.date]?.timein }}
-          </div>
-          <div class="record-time bg-blue">
-            {{ clockinHistory[timestamp.date]?.timeout }}
+          <div class="day-cell">
+            <div
+              v-if="dayOffMetaMap[timestamp.date]"
+              class="dayoff-dot"
+              :class="dayOffMetaMap[timestamp.date].dotClass"
+            >
+              <q-tooltip>
+                {{ dayOffMetaMap[timestamp.date].tooltip }}
+              </q-tooltip>
+            </div>
+            <div
+              v-if="clockinHistory[timestamp.date]?.timein"
+              class="record-time bg-red"
+            >
+              {{ clockinHistory[timestamp.date]?.timein }}
+            </div>
+            <div
+              v-if="clockinHistory[timestamp.date]?.timeout"
+              class="record-time bg-blue-8"
+            >
+              {{ clockinHistory[timestamp.date]?.timeout }}
+            </div>
           </div>
         </template>
       </q-calendar-month>
     </div>
+
     <div class="input-wrapper">
-      <div class="time-wrapper">
-        <q-time color="red" v-model="timein" />
-        <q-time v-model="timeout" />
+      <div v-if="selectedRecordNote" class="selected-note">
+        {{ selectedDate }} 休假备注：{{ selectedRecordNote }}
       </div>
+
+      <div class="time-wrapper">
+        <div class="time-picker">
+          <div class="time-label text-red">上班时间</div>
+          <q-time v-model="timein" color="red" format24h />
+        </div>
+        <div class="time-picker">
+          <div class="time-label text-primary">下班时间</div>
+          <q-time v-model="timeout" color="primary" format24h />
+        </div>
+      </div>
+
       <div class="button-wrapper">
-        <q-btn class="button" color="red" label="清除时间" @click="clearTime" />
-        <q-btn class="button" @click="initializeDayOff">管理休假</q-btn>
-        <q-btn
-          class="button"
-          color="primary"
-          label="保存时间"
-          @click="saveTime"
-        />
+        <q-btn color="red" label="清除时间" @click="clearTime" />
+        <q-btn label="管理休假" @click="openDayOffDialog" />
+        <q-btn color="primary" label="保存时间" @click="saveTime" />
       </div>
     </div>
+
     <div class="notify">{{ monthClockinInfo }}</div>
   </div>
+
   <q-dialog v-model="dayOffDialog">
-    <q-card style="min-width: 350px">
-      <q-card-section align="center">
-        <div class="text-h6">{{ selectedDate }}</div>
-      </q-card-section>
-      <q-card-section align="center" class="q-pt-none">
-        <q-option-group
-          inline
-          :options="dayOffOptions"
-          type="radio"
-          v-model="dayOffDay"
-        />
-        <q-input label="备注" v-model="dayoffReason" dense autofocus />
-      </q-card-section>
-      <q-card-actions align="around" class="text-primary">
-        <q-btn
-          @click="clearDayOff"
-          color="red"
-          flat
-          label="清除休假"
-          v-close-popup
-        />
-        <q-btn @click="addDayOff" flat label="确认" v-close-popup />
-      </q-card-actions>
+    <q-card class="dayoff-card">
+      <q-form @submit.prevent="addDayOff">
+        <q-card-section class="text-center">
+          <div class="text-h6">{{ selectedDate }}</div>
+        </q-card-section>
+
+        <q-card-section class="text-center q-pt-none">
+          <q-option-group
+            v-model="dayOffDay"
+            inline
+            :options="dayOffOptions"
+            type="radio"
+          />
+          <q-input v-model="dayOffReason" label="备注" dense autofocus />
+        </q-card-section>
+
+        <q-card-actions align="around" class="text-primary">
+          <q-btn color="red" flat label="清除休假" @click="clearDayOff" />
+          <q-btn v-close-popup color="grey-7" flat label="取消" />
+          <q-btn
+            type="submit"
+            flat
+            label="确认"
+            :disable="dayOffDay === null"
+          />
+        </q-card-actions>
+      </q-form>
     </q-card>
   </q-dialog>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-
-// 日期和时间工具函数
-const dateUtils = {
-  // 获取今天的日期，格式为YYYY-MM-DD
-  today(): string {
-    const now = new Date();
-    const year = now.getFullYear();
-    const month = (now.getMonth() + 1).toString().padStart(2, '0');
-    const day = now.getDate().toString().padStart(2, '0');
-    return `${year}-${month}-${day}`;
-  },
-
-  // 格式化月份，格式为YYYY-MM
-  formatMonth(date: Date): string {
-    const year = date.getFullYear();
-    const month = (date.getMonth() + 1).toString().padStart(2, '0');
-    return `${year}-${month}`;
-  },
-
-  // 获取当前时间，格式为HH:MM
-  getCurrentTime(): string {
-    const now = new Date();
-    const hours = now.getHours().toString().padStart(2, '0');
-    const minutes = now.getMinutes().toString().padStart(2, '0');
-    return `${hours}:${minutes}`;
-  },
-
-  // 计算两个时间之间的分钟差
-  calculateTimeDiff(timein: string, timeout: string): number {
-    const [inHour, inMin] = timein.split(':').map(Number);
-    const [outHour, outMin] = timeout.split(':').map(Number);
-    let minutesDiff = outHour * 60 + outMin - (inHour * 60 + inMin);
-    return minutesDiff;
-  },
-
-  isWorkDay(date: Date): boolean {
-    const day = date.getDay();
-    return day !== 0 && day !== 6;
-  },
-};
-
-// 类型定义
-type ClockinRecord = {
-  timein?: string;
-  timeout?: string;
-  dayOff?: number;
-  dayoffReason?: string;
-};
-
-type ClockinHistory = {
-  [date: string]: ClockinRecord;
-};
+import { useQuasar } from 'quasar';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import {
+  calculateTimeDiffMinutes,
+  clearDayOffRecord,
+  clearTimeRecord,
+  formatMonthSummary,
+  getCurrentTime,
+  getToday,
+  isValidDayOff,
+  loadClockinHistory,
+  saveClockinHistory,
+  upsertDayOffRecord,
+  upsertTimeRecord,
+  type ClockinHistory,
+  type DayOffValue,
+} from './utils/clockin';
 
 interface CalendarRef {
   prev: () => void;
@@ -144,47 +131,72 @@ interface CalendarRef {
   moveToToday: () => void;
 }
 
-// 状态管理
-const calendar = ref<CalendarRef | null>(null);
-const selectedDate = ref(dateUtils.today());
-const timein = ref('');
-const timeout = ref('');
-const storedHistory = localStorage.getItem('clockinHistory');
-const clockinHistory = ref<ClockinHistory>(
-  storedHistory ? JSON.parse(storedHistory) : {}
-);
-const dayOffDialog = ref(false);
-const dayoffReason = ref('');
-const dayOffDay = ref(NaN);
-const dayOffOptions = [
+interface DayOffMeta {
+  dotClass: string;
+  tooltip: string;
+}
+
+const DAY_OFF_DOT_CLASSES: Record<DayOffValue, string> = {
+  0: 'bg-grey',
+  0.5: 'bg-red',
+  1: 'bg-blue-8',
+};
+
+const dayOffOptions: Array<{
+  label: string;
+  value: DayOffValue;
+  color: string;
+}> = [
   { label: '0 天', value: 0, color: 'grey' },
   { label: '0.5 天', value: 0.5, color: 'red' },
   { label: '1 天', value: 1, color: 'blue' },
 ];
 
-const addDayOff = () => {
-  const record = clockinHistory.value[selectedDate.value];
-  if (record) {
-    record.dayOff = dayOffDay.value;
-    record.dayoffReason = dayoffReason.value;
-  } else {
-    clockinHistory.value[selectedDate.value] = {
-      dayOff: dayOffDay.value,
-      dayoffReason: dayoffReason.value,
-    };
+const $q = useQuasar();
+const calendar = ref<CalendarRef | null>(null);
+const now = ref(new Date());
+const selectedDate = ref(getToday(now.value));
+const timein = ref('');
+const timeout = ref('');
+const clockinHistory = ref<ClockinHistory>(loadClockinHistory());
+const dayOffDialog = ref(false);
+const dayOffReason = ref('');
+const dayOffDay = ref<DayOffValue | null>(null);
+
+const persistHistory = (nextHistory: ClockinHistory) => {
+  clockinHistory.value = nextHistory;
+  const saved = saveClockinHistory(nextHistory);
+  if (!saved) {
+    $q.notify({
+      type: 'negative',
+      message: '本地存储写入失败，请检查浏览器存储权限或可用空间',
+    });
   }
-  localStorage.setItem('clockinHistory', JSON.stringify(clockinHistory.value));
-  dayOffDialog.value = false;
+  return saved;
 };
 
-const getDayOff = (date: string) => {
-  const record = clockinHistory.value[date];
-  return record?.dayOff;
-};
+const dayOffMetaMap = computed<Record<string, DayOffMeta>>(() => {
+  const map: Record<string, DayOffMeta> = {};
+  for (const [date, record] of Object.entries(clockinHistory.value)) {
+    if (!isValidDayOff(record.dayOff)) {
+      continue;
+    }
+    const reasonText = record.dayOffReason ? `：${record.dayOffReason}` : '';
+    map[date] = {
+      dotClass: DAY_OFF_DOT_CLASSES[record.dayOff],
+      tooltip: `请假 ${record.dayOff} 天${reasonText}`,
+    };
+  }
+  return map;
+});
+
+const selectedRecordNote = computed(
+  () => clockinHistory.value[selectedDate.value]?.dayOffReason ?? ''
+);
 
 const initializeTime = () => {
   const record = clockinHistory.value[selectedDate.value];
-  const nowHHMM = dateUtils.getCurrentTime();
+  const nowHHMM = getCurrentTime();
 
   timein.value = record?.timein ? record.timein : nowHHMM;
   timeout.value = record?.timeout
@@ -194,142 +206,104 @@ const initializeTime = () => {
     : '';
 };
 
-const initializeDayOff = () => {
-  dayOffDialog.value = true;
-  const record = clockinHistory.value[selectedDate.value];
-  dayOffDay.value =
-    typeof record?.dayOff == 'number' && !isNaN(record.dayOff)
-      ? record.dayOff
-      : NaN;
-  dayoffReason.value = record?.dayoffReason ? record.dayoffReason : '';
-};
-
-const onClickDay = (data: { scope: { timestamp: { date: string } } }) => {
+const onSelectDay = (data: { scope: { timestamp: { date: string } } }) => {
   selectedDate.value = data.scope.timestamp.date;
-  initializeTime();
 };
 
-const saveTime = () => {
-  const currentRecord = clockinHistory.value[selectedDate.value] || {};
-  clockinHistory.value[selectedDate.value] = {
-    ...currentRecord, // 保留原有的所有字段
-    timein: timein.value, // 更新打卡时间
-    timeout: timeout.value, // 更新打卡时间
-  };
+const openDayOffDialog = () => {
+  const record = clockinHistory.value[selectedDate.value];
+  dayOffDay.value = isValidDayOff(record?.dayOff) ? record.dayOff : null;
+  dayOffReason.value = record?.dayOffReason ?? '';
+  dayOffDialog.value = true;
+};
 
-  localStorage.setItem('clockinHistory', JSON.stringify(clockinHistory.value));
+const addDayOff = () => {
+  if (dayOffDay.value === null) {
+    return;
+  }
+
+  const nextHistory = upsertDayOffRecord(
+    clockinHistory.value,
+    selectedDate.value,
+    dayOffDay.value,
+    dayOffReason.value
+  );
+  persistHistory(nextHistory);
+  dayOffDialog.value = false;
 };
 
 const clearDayOff = () => {
-  const record = clockinHistory.value[selectedDate.value];
-  if (record) {
-    delete record['dayOff'];
-    delete record['dayoffReason'];
-    localStorage.setItem(
-      'clockinHistory',
-      JSON.stringify(clockinHistory.value)
-    );
+  const nextHistory = clearDayOffRecord(
+    clockinHistory.value,
+    selectedDate.value
+  );
+  persistHistory(nextHistory);
+  dayOffDialog.value = false;
+};
+
+const saveTime = () => {
+  if (
+    timein.value &&
+    timeout.value &&
+    calculateTimeDiffMinutes(timein.value, timeout.value) === null
+  ) {
+    $q.notify({
+      type: 'warning',
+      message: '下班时间不能早于上班时间',
+    });
+    return;
+  }
+
+  const nextHistory = upsertTimeRecord(
+    clockinHistory.value,
+    selectedDate.value,
+    timein.value,
+    timeout.value
+  );
+  if (persistHistory(nextHistory)) {
+    $q.notify({
+      type: 'positive',
+      message: '已保存打卡时间',
+      timeout: 1200,
+    });
   }
 };
 
 const clearTime = () => {
-  const record = clockinHistory.value[selectedDate.value];
-  if (record) {
-    delete record['timein'];
-    delete record['timeout'];
-    localStorage.setItem(
-      'clockinHistory',
-      JSON.stringify(clockinHistory.value)
-    );
-  }
+  const nextHistory = clearTimeRecord(clockinHistory.value, selectedDate.value);
+  persistHistory(nextHistory);
   initializeTime();
 };
 
-// 计算剩余工作日数量
-const getRemainingDaysInMonth = () => {
-  const currentDate = new Date();
-  const today = dateUtils.today();
-  const currentYear = currentDate.getFullYear();
-  const currentMonth = currentDate.getMonth();
-  const lastDayOfMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
-  let remainingDays = 0;
+const monthClockinInfo = computed(() =>
+  formatMonthSummary(clockinHistory.value, selectedDate.value, now.value)
+);
 
-  // 检查当天是否应该计入剩余天数
-  const todayRecord = clockinHistory.value[today];
-  const isTodayCompleted = todayRecord?.timein && todayRecord?.timeout;
+watch(selectedDate, initializeTime, { immediate: true });
 
-  if (!isTodayCompleted) {
-    remainingDays++;
-  }
+let clockTimer: ReturnType<typeof setInterval> | undefined;
 
-  for (let day = currentDate.getDate() + 1; day <= lastDayOfMonth; day++) {
-    const date = new Date(currentYear, currentMonth, day);
-    if (!dateUtils.isWorkDay(date)) {
-      continue;
-    }
-    remainingDays++;
-  }
-  return remainingDays;
+const refreshNow = () => {
+  now.value = new Date();
 };
 
-// 计算指定月份的打卡和休假信息
-const calculateMonthInfo = (monthStr: string) => {
-  let clockinHours = 0;
-  let monthDayOff = 0;
-
-  for (const [date, record] of Object.entries(clockinHistory.value)) {
-    if (date.startsWith(monthStr)) {
-      if (record.timein && record.timeout) {
-        clockinHours += dateUtils.calculateTimeDiff(
-          record.timein,
-          record.timeout
-        );
-      }
-      if (record.dayOff) {
-        monthDayOff += record.dayOff;
-      }
-    }
+const onVisibilityChange = () => {
+  if (document.visibilityState === 'visible') {
+    refreshNow();
   }
-
-  return {
-    clockinHours,
-    monthDayOff,
-    totalHours: clockinHours + monthDayOff * 8 * 60,
-  };
 };
 
-// 计算属性
-const monthClockinInfo = computed(() => {
-  const selectedDateObj = new Date(selectedDate.value);
-  const selectedMonth = dateUtils.formatMonth(selectedDateObj);
-
-  const { monthDayOff, totalHours } = calculateMonthInfo(selectedMonth);
-
-  const remainingDays = getRemainingDaysInMonth();
-  const remainingHours = (240 * 60 - totalHours) / remainingDays / 60.0;
-
-  const currentDate = new Date();
-  const currentMonth = dateUtils.formatMonth(currentDate);
-
-  console.log(
-    `当前月份：${currentMonth}，选中月份：${selectedMonth}，剩余天数：${remainingDays}，剩余小时：${remainingHours}`
-  );
-
-  return (
-    `${selectedMonth}：已请假 ${monthDayOff} 天，总打卡 ${(
-      totalHours / 60
-    ).toFixed(2)} 小时` +
-    (currentMonth === selectedMonth
-      ? `，接下来的 ${remainingDays} 天每天需打卡 ${Math.max(
-          0,
-          remainingHours
-        ).toFixed(2)} 小时`
-      : '')
-  );
+onMounted(() => {
+  clockTimer = setInterval(refreshNow, 60_000);
+  document.addEventListener('visibilitychange', onVisibilityChange);
 });
 
-// 初始化
-initializeTime();
+onUnmounted(() => {
+  if (clockTimer !== undefined) {
+    clearInterval(clockTimer);
+  }
+  document.removeEventListener('visibilitychange', onVisibilityChange);
+});
 
 defineOptions({
   name: 'App',
@@ -340,81 +314,99 @@ defineOptions({
 .container {
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  min-height: 100vh;
+  min-height: 100dvh;
   justify-content: space-between;
-  .calendar-wrapper {
-    .calendar-button {
-      margin: 5px 0 10px 0;
-      justify-content: center;
-      display: flex;
-      > *:not(:first-child) {
-        margin-left: 10px;
-      }
-    }
-    .dot-dayoff {
-      position: absolute;
-      right: 2px;
-      top: -20px;
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-    }
-    .grey-dot {
-      @extend.dot-dayoff;
-      background-color: $grey;
-    }
-    .blue-dot {
-      @extend.dot-dayoff;
-      background-color: $blue-8;
-    }
-    .red-dot {
-      @extend.dot-dayoff;
-      background-color: $red;
-    }
-    .record-time {
-      display: flex;
-      justify-content: center;
-      font-size: 12px;
-      color: white;
-    }
-    .bg-blue {
-      background: $blue-8 !important;
-    }
-
-    .bg-red {
-      background: $red !important;
-    }
-  }
-  .input-wrapper {
-    .time-wrapper {
-      > *:not(:first-child) {
-        margin-left: 20px;
-      }
-      display: flex;
-      justify-content: center;
-    }
-    .button-wrapper {
-      > *:not(:first-child) {
-        margin-left: 20px;
-      }
-      margin-top: 20px;
-      display: flex;
-      justify-content: center;
-    }
-  }
-  .notify {
-    margin: 0 10px 6px 10px;
-    display: flex;
-    justify-content: center;
-    font-size: 22px;
-    text-align: center;
-  }
+  gap: 16px;
+  padding-bottom: 8px;
 }
+
+.calendar-toolbar {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin: 6px 0 10px;
+}
+
+.day-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 36px;
+}
+
+.dayoff-dot {
+  position: absolute;
+  right: 2px;
+  top: 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.record-time {
+  display: flex;
+  justify-content: center;
+  font-size: 12px;
+  color: #ffffff;
+}
+
+.input-wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 0 12px;
+}
+
+.selected-note {
+  font-size: 14px;
+  color: $grey-8;
+  text-align: center;
+}
+
+.time-wrapper {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px 20px;
+}
+
+.time-picker {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.time-label {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.button-wrapper {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px 20px;
+}
+
+.notify {
+  margin: 0 10px 6px;
+  display: flex;
+  justify-content: center;
+  font-size: 20px;
+  text-align: center;
+}
+
 .q-time {
+  width: 192px;
   min-width: 192px;
   max-width: 192px;
 }
-.q-dialog__inner.flex > .q-card {
-  margin-bottom: 20vh;
+
+.dayoff-card {
+  width: min(350px, 90vw);
 }
 </style>
