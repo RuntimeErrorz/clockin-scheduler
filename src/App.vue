@@ -1,86 +1,66 @@
 <template>
   <div class="container">
     <div class="calendar-wrapper">
-      <div class="calendar-toolbar">
-        <q-btn no-caps color="red" label="< 上月" @click="calendar?.prev()" />
-        <q-btn no-caps label="今天" @click="calendar?.moveToToday()" />
-        <q-btn
-          no-caps
-          color="primary"
-          label="下月 >"
-          @click="calendar?.next()"
-        />
+      <div class="calendar-button">
+        <q-btn no-caps color="red" @click="calendar?.prev()">
+          &lt; Prev
+        </q-btn>
+        <q-btn no-caps @click="calendar?.moveToToday()"> Today </q-btn>
+        <q-btn no-caps color="primary" @click="calendar?.next()">
+          Next &gt;
+        </q-btn>
       </div>
-
       <q-calendar-month
         ref="calendar"
         v-model="selectedDate"
-        :selected-dates="[selectedDate]"
-        locale="zh-CN"
+        :now="selectedDate"
         @click-day="onSelectDay"
         @click-date="onSelectDay"
       >
         <template #day="{ scope: { timestamp } }">
-          <div class="day-cell">
-            <div
-              v-if="dayOffMetaMap[timestamp.date]"
-              class="dayoff-dot"
-              :class="dayOffMetaMap[timestamp.date].dotClass"
-            >
-              <q-tooltip>
-                {{ dayOffMetaMap[timestamp.date].tooltip }}
-              </q-tooltip>
-            </div>
-            <div
-              v-if="clockinHistory[timestamp.date]?.timein"
-              class="record-time bg-red"
-            >
-              {{ clockinHistory[timestamp.date]?.timein }}
-            </div>
-            <div
-              v-if="clockinHistory[timestamp.date]?.timeout"
-              class="record-time bg-blue-8"
-            >
-              {{ clockinHistory[timestamp.date]?.timeout }}
-            </div>
+          <div
+            v-if="dayOffMetaMap[timestamp.date]"
+            class="dot-dayoff"
+            :class="dayOffMetaMap[timestamp.date].dotClass"
+          >
+            <q-tooltip>
+              {{ dayOffMetaMap[timestamp.date].tooltip }}
+            </q-tooltip>
+          </div>
+          <div
+            v-if="clockinHistory[timestamp.date]?.timein"
+            class="record-time bg-red"
+          >
+            {{ clockinHistory[timestamp.date]?.timein }}
+          </div>
+          <div
+            v-if="clockinHistory[timestamp.date]?.timeout"
+            class="record-time bg-blue-8"
+          >
+            {{ clockinHistory[timestamp.date]?.timeout }}
           </div>
         </template>
       </q-calendar-month>
     </div>
-
     <div class="input-wrapper">
-      <div v-if="selectedRecordNote" class="selected-note">
-        {{ selectedDate }} 休假备注：{{ selectedRecordNote }}
-      </div>
-
       <div class="time-wrapper">
-        <div class="time-picker">
-          <div class="time-label text-red">上班时间</div>
-          <q-time v-model="timein" color="red" format24h />
-        </div>
-        <div class="time-picker">
-          <div class="time-label text-primary">下班时间</div>
-          <q-time v-model="timeout" color="primary" format24h />
-        </div>
+        <q-time v-model="timein" color="red" />
+        <q-time v-model="timeout" />
       </div>
-
       <div class="button-wrapper">
         <q-btn color="red" label="清除时间" @click="clearTime" />
         <q-btn label="管理休假" @click="openDayOffDialog" />
         <q-btn color="primary" label="保存时间" @click="saveTime" />
       </div>
     </div>
-
     <div class="notify">{{ monthClockinInfo }}</div>
   </div>
-
   <q-dialog v-model="dayOffDialog">
-    <q-card class="dayoff-card">
+    <q-card style="min-width: 350px">
       <q-form @submit.prevent="addDayOff">
         <q-card-section class="text-center">
           <div class="text-h6">{{ selectedDate }}</div>
         </q-card-section>
-
         <q-card-section class="text-center q-pt-none">
           <q-option-group
             v-model="dayOffDay"
@@ -90,10 +70,8 @@
           />
           <q-input v-model="dayOffReason" label="备注" dense autofocus />
         </q-card-section>
-
         <q-card-actions align="around" class="text-primary">
           <q-btn color="red" flat label="清除休假" @click="clearDayOff" />
-          <q-btn v-close-popup color="grey-7" flat label="取消" />
           <q-btn
             type="submit"
             flat
@@ -137,9 +115,9 @@ interface DayOffMeta {
 }
 
 const DAY_OFF_DOT_CLASSES: Record<DayOffValue, string> = {
-  0: 'bg-grey',
-  0.5: 'bg-red',
-  1: 'bg-blue-8',
+  0: 'grey-dot',
+  0.5: 'red-dot',
+  1: 'blue-dot',
 };
 
 const dayOffOptions: Array<{
@@ -189,10 +167,6 @@ const dayOffMetaMap = computed<Record<string, DayOffMeta>>(() => {
   }
   return map;
 });
-
-const selectedRecordNote = computed(
-  () => clockinHistory.value[selectedDate.value]?.dayOffReason ?? ''
-);
 
 const initializeTime = () => {
   const record = clockinHistory.value[selectedDate.value];
@@ -260,13 +234,7 @@ const saveTime = () => {
     timein.value,
     timeout.value
   );
-  if (persistHistory(nextHistory)) {
-    $q.notify({
-      type: 'positive',
-      message: '已保存打卡时间',
-      timeout: 1200,
-    });
-  }
+  persistHistory(nextHistory);
 };
 
 const clearTime = () => {
@@ -314,99 +282,71 @@ defineOptions({
 .container {
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
-  min-height: 100dvh;
+  height: 100vh;
   justify-content: space-between;
-  gap: 16px;
-  padding-bottom: 8px;
+  .calendar-wrapper {
+    .calendar-button {
+      margin: 5px 0 10px 0;
+      justify-content: center;
+      display: flex;
+      > *:not(:first-child) {
+        margin-left: 10px;
+      }
+    }
+    .dot-dayoff {
+      position: absolute;
+      right: 2px;
+      top: -20px;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+    .grey-dot {
+      background-color: $grey;
+    }
+    .blue-dot {
+      background-color: $blue-8;
+    }
+    .red-dot {
+      background-color: $red;
+    }
+    .record-time {
+      display: flex;
+      justify-content: center;
+      font-size: 12px;
+      color: white;
+    }
+  }
+  .input-wrapper {
+    .time-wrapper {
+      > *:not(:first-child) {
+        margin-left: 20px;
+      }
+      display: flex;
+      justify-content: center;
+    }
+    .button-wrapper {
+      > *:not(:first-child) {
+        margin-left: 20px;
+      }
+      margin-top: 20px;
+      display: flex;
+      justify-content: center;
+    }
+  }
+  .notify {
+    margin: 0 10px 6px 10px;
+    display: flex;
+    justify-content: center;
+    font-size: 22px;
+    text-align: center;
+  }
 }
-
-.calendar-toolbar {
-  display: flex;
-  justify-content: center;
-  gap: 10px;
-  margin: 6px 0 10px;
-}
-
-.day-cell {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-height: 36px;
-}
-
-.dayoff-dot {
-  position: absolute;
-  right: 2px;
-  top: 2px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-}
-
-.record-time {
-  display: flex;
-  justify-content: center;
-  font-size: 12px;
-  color: #ffffff;
-}
-
-.input-wrapper {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 16px;
-  padding: 0 12px;
-}
-
-.selected-note {
-  font-size: 14px;
-  color: $grey-8;
-  text-align: center;
-}
-
-.time-wrapper {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 16px 20px;
-}
-
-.time-picker {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-}
-
-.time-label {
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.button-wrapper {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 12px 20px;
-}
-
-.notify {
-  margin: 0 10px 6px;
-  display: flex;
-  justify-content: center;
-  font-size: 20px;
-  text-align: center;
-}
-
 .q-time {
-  width: 192px;
   min-width: 192px;
   max-width: 192px;
 }
-
-.dayoff-card {
-  width: min(350px, 90vw);
+.q-dialog__inner.flex > .q-card {
+  margin-bottom: 20vh;
 }
 </style>

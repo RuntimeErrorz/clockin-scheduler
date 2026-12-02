@@ -41,7 +41,6 @@ module.exports = configure(function () {
 
     framework: {
       config: {},
-      lang: 'zh-CN',
       plugins: ['Notify'],
     },
 
