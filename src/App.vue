@@ -332,6 +332,11 @@ defineOptions({
       margin-top: 20px;
       display: flex;
       justify-content: center;
+      .q-btn {
+        font-family: system-ui, -apple-system, 'PingFang SC',
+          'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif;
+        line-height: 1;
+      }
     }
   }
   .notify {
