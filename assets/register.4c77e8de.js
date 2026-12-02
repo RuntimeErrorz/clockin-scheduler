@@ -1,4 +1,4 @@
-import{d as xt,r as w,a as Ct,w as ne,c as x,g as Et,o as Ut,b as Vt,n as ba,e as bn,f as Ot,h as i,T as Yt}from"./index.11e20af1.js";/*!
+import{d as xt,r as w,a as Ct,w as ne,c as x,g as Et,o as Ut,b as Vt,n as ba,e as bn,f as Ot,h as i,T as Yt}from"./index.f4dd9389.js";/*!
  * @quasar/quasar-ui-qcalendar v4.0.0-beta.16
  * (c) 2023 Jeff Galbraith <jeff@quasar.dev>
  * Released under the MIT License.
